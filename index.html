@@ -583,15 +583,20 @@ const STAGES = [
 ],
 [
 "06",
-"Definição do produto",
-"Objetivo: consolidar as características técnicas e comerciais do produto que seguirá para preparação, embalagem e documentação (rótulo etc.). Responsável: Desenvolvimento.",
+"Definição do produto / Consolidar as informações em uma Apresentação e \"vender\" o projeto para a Diretoria",
+"Objetivo: consolidar as características técnicas e comerciais do produto que seguirá para preparação, embalagem e documentação (rótulo etc.), reunir essas informações em uma apresentação e \"vender\" o projeto para a Diretoria, registrando quando e como a proposta foi apresentada e se o projeto foi ou não aprovado. Responsável: Desenvolvimento.",
 [
+"#Definição do produto",
 "Definir o nome técnico",
 "Definir o código interno",
 "Definir a categoria",
 "Definir a aplicação",
 "Definir o volume ou peso líquido",
-"Definir o prazo de validade, quando tecnicamente estabelecido"
+"Definir o prazo de validade, quando tecnicamente estabelecido",
+"#Apresentação do projeto para a Diretoria",
+"Consolidar as informações em uma Apresentação e \"vender\" o projeto para a Diretoria",
+"Registrar quando e como a proposta foi apresentada à Diretoria",
+"Registrar a aprovação da Diretoria (projeto aprovado ou não aprovado)"
 ]
 ],
 [
@@ -861,7 +866,7 @@ const STAGES = [
 ];
 function buildChecks(raw){let g="";return raw.reduce((o,x)=>{if(x[0]==="#")g=x.slice(1).trim();else o.push({label:x,done:false,group:g});return o},[])}
 const OLD2NEW={"01":"01","02":"02","03":"03","04":"04","09":"05","10":"06","12":"07","13":"08","14":"09","15":"10","16":"11","17":"12","18":"13","19":"14","20":"15","21":"16","22":"17","23":"18"};
-function syncStage01(p){if(!p||!Array.isArray(p.stages))return p;STAGES.forEach(def=>{const st=p.stages.find(x=>x.number===def[0]);if(!st)return;const prev={},used=new Set();(st.checks||[]).forEach(c=>prev[c.label]=c);st.checks=buildChecks(def[3]).map(c=>{const o=prev[c.label];if(!o)return c;used.add(c.label);return{...c,done:!!o.done,v:o.v,files:o.files}});if(def[0]==="04"){const rq=st.checks.find(c=>/^Definir os ensaios e os padrões/.test(c.label));const OLDREQ=[["Definir o padrão de cor","Cor"],["Definir o padrão de pH","pH"],["Definir o padrão de densidade","Densidade"],["Definir o padrão de viscosidade, quando aplicável","Viscosidade"],["Definir o ponto de ebulição, quando aplicável","Ponto de ebulição"],["Definir o ponto de fulgor, quando aplicável","Ponto de fulgor"]];if(rq&&!(rq.v&&rq.v.t)){const rows=[];let dn=false;OLDREQ.forEach(([lb,nm])=>{const o=prev[lb];if(!o)return;used.add(lb);(o.files||[]).forEach(f=>(st.files=st.files||[]).push(f));if(o.done)dn=true;const a=((o.v||{}).r||"").trim();if(a&&!/^(n\/?a|na|não se aplica|nao se aplica|-)$/i.test(a))rows.push({t:nm,s:a,m:""})});if(rows.length||dn){rq.v={t:JSON.stringify(rows)};rq.done=dn}}}
+function syncStage01(p){if(!p||!Array.isArray(p.stages))return p;STAGES.forEach(def=>{const st=p.stages.find(x=>x.number===def[0]);if(!st)return;if(def[0]==="06"){st.name=def[1];if(st.subFiles&&st.subFiles.__main){st.subFiles["Definição do produto"]=[...(st.subFiles["Definição do produto"]||[]),...st.subFiles.__main];delete st.subFiles.__main}}const prev={},used=new Set();(st.checks||[]).forEach(c=>prev[c.label]=c);st.checks=buildChecks(def[3]).map(c=>{const o=prev[c.label];if(!o)return c;used.add(c.label);return{...c,done:!!o.done,v:o.v,files:o.files}});if(def[0]==="04"){const rq=st.checks.find(c=>/^Definir os ensaios e os padrões/.test(c.label));const OLDREQ=[["Definir o padrão de cor","Cor"],["Definir o padrão de pH","pH"],["Definir o padrão de densidade","Densidade"],["Definir o padrão de viscosidade, quando aplicável","Viscosidade"],["Definir o ponto de ebulição, quando aplicável","Ponto de ebulição"],["Definir o ponto de fulgor, quando aplicável","Ponto de fulgor"]];if(rq&&!(rq.v&&rq.v.t)){const rows=[];let dn=false;OLDREQ.forEach(([lb,nm])=>{const o=prev[lb];if(!o)return;used.add(lb);(o.files||[]).forEach(f=>(st.files=st.files||[]).push(f));if(o.done)dn=true;const a=((o.v||{}).r||"").trim();if(a&&!/^(n\/?a|na|não se aplica|nao se aplica|-)$/i.test(a))rows.push({t:nm,s:a,m:""})});if(rows.length||dn){rq.v={t:JSON.stringify(rows)};rq.done=dn}}}
 const gone=Object.keys(prev).filter(l=>!used.has(l)).map(l=>{const vv=Object.values(prev[l].v||{}).map(x=>String(x||"").trim()).filter(Boolean);return vv.length?"- "+l+": "+vv.map(x=>/^\d{4}-\d\d-\d\d$/.test(x)?x.split("-").reverse().join("/"):x).join(" | ").replace(/\n+/g," / "):""}).filter(x=>x&&!(st.notes||"").includes(x));if(gone.length)st.notes=((st.notes||"").trim()?(st.notes||"").trim()+"\n\n":"")+"Registros de itens retirados do cronograma:\n"+gone.join("\n");Object.keys(prev).filter(l=>!used.has(l)).forEach(l=>(prev[l].files||[]).forEach(f=>(st.files=st.files||[]).push(f)))});return p}
 function migrateStages(p){if(!p||!Array.isArray(p.stages)||p.stagesModel==="v2")return p;const old=p.stages;p.stages=STAGES.map(s=>{const o=old.find(x=>OLD2NEW[x.number]===s[0]),ch=buildChecks(s[3]);if(!o)return{number:s[0],name:s[1],status:"Não iniciada",checks:ch,notes:"",start:"",end:"",plannedStart:"",plannedEnd:"",delayCause:"",delayNote:"",replans:[],responsible:"",files:[]};const prev={};(o.checks||[]).forEach(c=>prev[c.label]=c.done);return{...o,number:s[0],name:s[1],checks:ch.map(c=>({...c,done:!!prev[c.label]}))}});p.legacyStages=[...(p.legacyStages||[]),...old.filter(x=>!OLD2NEW[x.number])];p.stagesModel="v2";return p}
 const ORIGINS=["Solicitação de cliente","Solicitação da Diretoria","Solicitação do setor Comercial","Ampliação da linha de produtos","Pesquisa de mercado","Oportunidade comercial","Necessidade técnica identificada pelo Desenvolvimento","Melhoria ou substituição de produto existente","Necessidade de terceirização","Outra origem"];
@@ -1059,6 +1064,7 @@ if(/^Registrar o código existente/.test(L))return[T("Código do produto")];
 if(/^Classificar o tipo/.test(L))return[{k:"r",l:"Tipo",t:"sel",o:TYPES.map(x=>x[0]+" – "+x[1])},...PC];
 if((c.group||"")==="Avaliação inicial"){if(/^Definir o responsável/.test(L))return[T("Responsável")];if(/^Identificar possíveis limitações/.test(L))return[R];return[R,...PC]}}
 if(/data da solicitação, data prevista e conclusão/.test(l))return[{k:"r",l:"Responsável",t:"text"},D("s","Data da solicitação"),D("p","Data prevista"),D("c","Data de conclusão")];
+if(s.number==="06"&&c.group==="Apresentação do projeto para a Diretoria"){if(/^Consolidar as informações/.test(L))return[{k:"r",l:"Responsável pela apresentação",t:"text"},D("p","Data prevista"),D("c","Data de conclusão")];if(/^Registrar quando e como/.test(L))return[D("d","Data da apresentação"),{k:"r",l:"Como foi apresentada (reunião presencial, online, e-mail etc.)",t:"text"},{k:"o",l:"Participantes da Diretoria",t:"text"}];if(/^Registrar a aprovação da Diretoria/.test(L))return[{k:"r",l:"Projeto aprovado?",t:"sel",o:["Aprovado","Não aprovado","Aprovado com ressalvas","Aguardando decisão"]},D("d","Data da decisão"),{k:"o",l:"Justificativa / observação",t:"text"}]}
 if(s.number==="06"||/^Definir (o material do frasco|a cor|altura, largura|o peso do frasco|comprimento)/.test(L)||/Frasco – (Definição técnica|Pesquisa de fornecedores|Aprovação)/.test(c.group||"")&&!/Solicitar correções/.test(L)||/^(Solicitar correções|Obter a aprovação técnica|Registrar o fornecedor escolhido)/.test(L)&&/^Frasco/.test(c.group||""))return[{k:"r",l:"Definição / resposta",t:"text"},D("i","Data de início"),D("p","Data de previsão"),D("c","Data de conclusão")];
 if(/^Classificar o tipo/.test(L))return[{k:"r",l:"Tipo",t:"sel",o:TYPES.map(x=>x[0]+" – "+x[1])}];
 if(/^Identificar a origem da demanda/.test(L))return[{k:"r",l:"Origem",t:"sel",o:ORIGINS},{k:"o",l:"Detalhe (quem solicitou)",t:"text"}];
