@@ -1043,7 +1043,7 @@ function prazosHTML(p){const all=(AV.scope==="all"?projects.filter(x=>!["Conclu�
  </div></div>
  ${rows.length?`<div class="panel" style="margin-top:14px"><div class="panelhead"><h2>Enviar aviso por e-mail</h2></div><div class="panelbody">
  <div class="notice blue">Marque as etapas na tabela acima, informe o e-mail da pessoa, confira a mensagem e clique em <b>Enviar e-mail</b>: o aviso sai direto pelo sistema e a pessoa recebe na hora (respostas voltam para o seu e-mail). Se preferir mandar pelo seu Outlook, use <b>Abrir no Outlook</b>. O e-mail de cada responsável fica lembrado neste computador.</div>
- <div class="grid"><div class="field"><label>Para (e-mail do responsável)</label><input id="av_to" type="email" placeholder="nome@hitech.ind.br" oninput="this.dataset.manual=1"></div><div class="field"><label>Cópia (opcional)</label><input id="av_cc" type="email" placeholder="opcional"></div>
+ <div class="grid"><div class="field"><label>Para (e-mail do responsável)</label><input id="av_to" type="text" inputmode="email" placeholder="nome@hitech.ind.br (vários: separe por espaço, vírgula ou ;)" oninput="this.dataset.manual=1"></div><div class="field"><label>Cópia (opcional)</label><input id="av_cc" type="text" inputmode="email" placeholder="um ou mais e-mails, separados por espaço, vírgula ou ;"></div>
  <div class="field full"><label>Mensagem (pode editar)</label><textarea id="av_body" rows="10"></textarea></div></div>
  <div class="toolbar" style="margin-top:10px"><button class="btn primary" id="avSendBtn" onclick="avSendDirect()">✉ Enviar e-mail</button><button class="btn" onclick="avSend()">Abrir no Outlook</button><button class="btn" onclick="avCopy()">Copiar texto</button></div>
  </div></div>`:""}`}
@@ -1057,11 +1057,13 @@ function avText(sel){const byP={};sel.forEach(r=>(byP[r.p.id]=byP[r.p.id]||{p:r.
 function avFill(){const sel=avSelected(),b=document.getElementById("av_body"),to=document.getElementById("av_to");if(!b)return;b.value=sel.length?avText(sel):"";
  if(to&&!to.dataset.manual){const names=[...new Set(sel.map(r=>(r.s.responsible||"").trim().toLowerCase()).filter(Boolean))],c=avContacts();to.value=names.length===1&&c[names[0]]?c[names[0]]:""}}
 
-function avPrep(){const sel=avSelected(),to=document.getElementById("av_to").value.trim(),cc=document.getElementById("av_cc").value.trim(),body=document.getElementById("av_body").value;
+function avPrep(){const norm=v=>v.split(/[\s;,]+/).map(x=>x.trim()).filter(Boolean).join(", ");
+ const sel=avSelected(),to=norm(document.getElementById("av_to").value),cc=norm(document.getElementById("av_cc").value),body=document.getElementById("av_body").value;
  if(!sel.length){alert("Marque pelo menos uma etapa na tabela.");return null}
  const ok=x=>/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(x);
- if(!to||!to.split(/[;,]/).map(x=>x.trim()).filter(Boolean).every(ok)){alert("Informe um e-mail válido no campo \"Para\".");document.getElementById("av_to").focus();return null}
- if(cc&&!cc.split(/[;,]/).map(x=>x.trim()).filter(Boolean).every(ok)){alert("O e-mail da cópia não é válido.");return null}
+ const bad=v=>v.split(", ").filter(x=>x&&!ok(x));
+ if(!to||bad(to).length){alert("Informe um e-mail válido no campo \"Para\".");document.getElementById("av_to").focus();return null}
+ if(cc&&bad(cc).length){alert("E-mail da cópia inválido: "+bad(cc).join(", "));return null}
  const names=[...new Set(sel.map(r=>(r.s.responsible||"").trim()).filter(Boolean))];if(names.length===1)avSaveContact(names[0],to);
  const today=sel.some(r=>r.ord===1),late=sel.some(r=>r.ord===0),pn=[...new Set(sel.map(r=>r.p.name))];
  const subject=(late?"Pendência em atraso":today?"Pendência vence hoje":"Pendência a vencer")+" – "+(pn.length===1?pn[0]:pn.length+" projetos");
@@ -1077,7 +1079,7 @@ async function avSendDirect(){const d=avPrep();if(!d)return;const b=document.get
   if(confirm("Não foi possível enviar pelo sistema.\nMotivo: "+((e&&e.message)||e)+"\n\nQuer abrir o e-mail no Outlook para enviar por lá?"))avSend()}
  finally{b.disabled=false;b.textContent="✉ Enviar e-mail"}}
 async function avSend(){const d=avPrep();if(!d)return;
- location.href="mailto:"+encodeURIComponent(d.to)+"?"+(d.cc?"cc="+encodeURIComponent(d.cc)+"&":"")+"subject="+encodeURIComponent(d.subject)+"&body="+encodeURIComponent(d.body);
+ location.href="mailto:"+d.to.split(", ").map(encodeURIComponent).join(",")+"?"+(d.cc?"cc="+d.cc.split(", ").map(encodeURIComponent).join(",")+"&":"")+"subject="+encodeURIComponent(d.subject)+"&body="+encodeURIComponent(d.body);
  await avLog(d.sel,d.to,"aberto no Outlook")}
 async function avCopy(){const t=document.getElementById("av_body").value;try{await navigator.clipboard.writeText(t);alert("Texto copiado. Cole no e-mail, Teams ou WhatsApp.")}catch(e){document.getElementById("av_body").select();document.execCommand("copy")}}
 function renderProjectTab(){let p=getP(),el=document.getElementById("projectContent");if(!p||!el)return;
