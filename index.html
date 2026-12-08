@@ -1049,9 +1049,11 @@ function prazosHTML(p){const all=(AV.scope==="all"?projects.filter(x=>!["Conclu�
  </div></div>`:""}`}
 function avSelected(){return [...document.querySelectorAll(".avck:checked")].map(c=>window.__avRows[+c.dataset.k]).filter(Boolean)}
 function avText(sel){const byP={};sel.forEach(r=>(byP[r.p.id]=byP[r.p.id]||{p:r.p,rows:[]}).rows.push(r));
- let t="Olá,\n\nSegue o resumo das etapas de desenvolvimento que precisam de atenção:\n";
+ const nm=[...new Set(sel.map(r=>(r.s.responsible||"").trim()).filter(Boolean))],q=sel.length,pl=q>1;
+ const parts=[[0,"em atraso"],[1,"vence"+(sel.filter(r=>r.ord===1).length>1?"m":"")+" hoje"],[2,"a vencer nos próximos dias"]].map(([o,l])=>{const c=sel.filter(r=>r.ord===o).length;return c?c+" "+l:""}).filter(Boolean);
+ let t="Olá"+(nm.length===1?", "+nm[0]:"")+",\n\nVocê tem "+(pl?q+" pendências":"uma pendência")+" no desenvolvimento de produtos"+(parts.length?" ("+parts.join(", ")+")":"")+". Confira "+(pl?"os detalhes":"o detalhe")+" abaixo:\n";
  Object.values(byP).forEach(({p,rows})=>{t+="\nProjeto: "+p.name+(p.code?" ("+p.code+")":"")+"\n";rows.forEach(r=>{t+="• Etapa "+r.s.number+" – "+r.s.name+"\n   Situação: "+r.sit+" (prazo "+fmt(r.s.plannedEnd)+")\n   Fase atual: "+(r.s.status||"Não iniciada")+(r.total?" · "+r.done+"/"+r.total+" itens concluídos":"")+"\n"+(r.next&&r.s.status!=="Concluída"?"   Próximo item: "+r.next+"\n":"")+(r.s.responsible?"   Responsável: "+r.s.responsible+"\n":"")})});
- return t+"\nPor favor, atualize o andamento no sistema de desenvolvimento.\n\nObrigado!"}
+ return t+"\nPor favor, conclua "+(pl?"essas pendências":"essa pendência")+" dentro do prazo e atualize o andamento no sistema de desenvolvimento. Se houver algum impedimento, me avise para replanejarmos.\n\nObrigado!"}
 function avFill(){const sel=avSelected(),b=document.getElementById("av_body"),to=document.getElementById("av_to");if(!b)return;b.value=sel.length?avText(sel):"";
  if(to&&!to.dataset.manual){const names=[...new Set(sel.map(r=>(r.s.responsible||"").trim().toLowerCase()).filter(Boolean))],c=avContacts();to.value=names.length===1&&c[names[0]]?c[names[0]]:""}}
 async function avSend(){const sel=avSelected(),to=document.getElementById("av_to").value.trim(),cc=document.getElementById("av_cc").value.trim(),body=document.getElementById("av_body").value;
