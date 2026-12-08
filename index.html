@@ -1044,7 +1044,7 @@ function prazosHTML(p){const all=(AV.scope==="all"?projects.filter(x=>!["Conclu�
  ${rows.length?`<div class="panel" style="margin-top:14px"><div class="panelhead"><h2>Enviar aviso por e-mail</h2></div><div class="panelbody">
  <div class="notice blue">Marque as etapas na tabela acima, informe o e-mail da pessoa, confira a mensagem e clique em <b>Enviar e-mail</b>: o aviso sai direto pelo sistema e a pessoa recebe na hora (respostas voltam para o seu e-mail). Se preferir mandar pelo seu Outlook, use <b>Abrir no Outlook</b>. O e-mail de cada responsável fica lembrado neste computador.</div>
  <div class="grid"><div class="field"><label>Para (e-mail do responsável)</label><input id="av_to" type="text" inputmode="email" placeholder="nome@hitech.ind.br (vários: separe por espaço, vírgula ou ;)" oninput="this.dataset.manual=1"></div><div class="field"><label>Cópia (opcional)</label><input id="av_cc" type="text" inputmode="email" placeholder="um ou mais e-mails, separados por espaço, vírgula ou ;"></div>
- <div class="field full"><label>Mensagem (pode editar)</label><textarea id="av_body" rows="10"></textarea></div></div>
+ <div class="field full"><label>Mensagem (pode editar)</label><textarea id="av_body" rows="10"></textarea>${avSignature()?`<small class="muted" style="display:block;margin-top:8px">Sua assinatura vai no final do e-mail (botão Enviar e-mail):</small><img src="${avSignature()}" alt="Assinatura" style="max-width:420px;width:100%;margin-top:6px;border-radius:4px">`:""}</div></div>
  <div class="toolbar" style="margin-top:10px"><button class="btn primary" id="avSendBtn" onclick="avSendDirect()">✉ Enviar e-mail</button><button class="btn" onclick="avSend()">Abrir no Outlook</button><button class="btn" onclick="avCopy()">Copiar texto</button></div>
  </div></div>`:""}`}
 function avSelected(){return [...document.querySelectorAll(".avck:checked")].map(c=>window.__avRows[+c.dataset.k]).filter(Boolean)}
@@ -1069,8 +1069,10 @@ function avPrep(){const norm=v=>v.split(/[\s;,]+/).map(x=>x.trim()).filter(Boole
  const subject=(late?"Pendência em atraso":today?"Pendência vence hoje":"Pendência a vencer")+" – "+(pn.length===1?pn[0]:pn.length+" projetos");
  return{sel,to,cc,body,subject}}
 async function avLog(sel,to,how){try{for(const id of new Set(sel.map(r=>r.p.id))){const p=projects.find(x=>x.id===id);if(!p)continue;addEvent(p,"Aviso de prazo "+how,sel.filter(r=>r.p.id===id).map(r=>r.s.number+" – "+r.s.name+" ("+r.sit+")").join("; ")+" · para: "+to);await save(p)}}catch(e){console.warn("Aviso não registrado no histórico:",e)}}
+const AV_SIGNATURES={"gabriel@hitech.ind.br":"assinatura-gabriel.png"};
+function avSignature(){const f=AV_SIGNATURES[String(currentUser?.email||"").toLowerCase()];return f?"https://g8366692-crypto.github.io/hitech/"+f:""}
 async function avSendDirect(){const d=avPrep();if(!d)return;const b=document.getElementById("avSendBtn");b.disabled=true;b.textContent="Enviando...";setSync("Enviando e-mail...");
- try{const {data,error}=await supabaseClient.functions.invoke("enviar-aviso",{body:{to:d.to,cc:d.cc,subject:d.subject,text:d.body}});
+ try{const {data,error}=await supabaseClient.functions.invoke("enviar-aviso",{body:{to:d.to,cc:d.cc,subject:d.subject,text:d.body,signature:avSignature()}});
   let msg=data&&data.error;if(error&&!msg){try{msg=(await error.context.json()).error}catch(_){msg=error.message}}
   if(msg)throw new Error(msg);
   setSync("E-mail enviado");await avLog(d.sel,d.to+(d.cc?" (cópia: "+d.cc+")":""),"enviado por e-mail");
