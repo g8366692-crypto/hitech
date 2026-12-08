@@ -1000,11 +1000,69 @@ async function createProject(){let val=id=>document.getElementById(id).value.tri
 let id=newId();let projectRef="PRJ-"+Date.now();let p={id,projectRef,name:val("f_name"),code:val("f_code"),type:val("f_type"),origin:val("f_origin"),needDate:val("f_needDate"),receivedDate:val("f_receivedDate"),requester:val("f_requester"),department:val("f_department"),owner:val("f_owner"),due:val("f_due"),dueOriginal:val("f_due"),dueHistory:[],reason:val("f_reason"),status:"Em andamento",created:dateNow(),updated:new Date().toISOString(),stages:STAGES.map(s=>({number:s[0],name:s[1],status:"Não iniciada",checks:buildChecks(s[3]),notes:"",start:"",end:"",plannedStart:"",plannedEnd:"",delayCause:"",delayNote:"",replans:[],responsible:"",files:[]})),generalFiles:[],events:[]};
 p.generalFiles=await filesFrom(document.getElementById("f_files"),"Abertura do projeto",id);p.events.push({date:new Date().toISOString(),title:"Projeto cadastrado",detail:`Necessidade originada em ${fmt(p.needDate)}; solicitação recebida em ${fmt(p.receivedDate)}. Solicitante: ${p.requester}.`});await save(p);closeModal();openProject(id)}
 function openProject(id){currentId=id;currentTab="overview";renderProject()}
-function renderProject(){if(window.__inSheet&&window.sheetLeave)window.sheetLeave();window.__inProject=true;let p=getP();if(!p){window.__inProject=false;return showPage("projects")}document.getElementById("crumb").textContent=p.code||p.name;let tabs=[["overview","Resumo"],["stages","Cronograma – "+STAGES.length+" etapas"],["environment","Análise ambiental conforme a ISO 14001"],["sheets","Planilhas"],["evidence","Evidências"],["history","Histórico"]];
+function renderProject(){if(window.__inSheet&&window.sheetLeave)window.sheetLeave();window.__inProject=true;let p=getP();if(!p){window.__inProject=false;return showPage("projects")}document.getElementById("crumb").textContent=p.code||p.name;let tabs=[["overview","Resumo"],["stages","Cronograma – "+STAGES.length+" etapas"],["environment","Análise ambiental conforme a ISO 14001"],["sheets","Planilhas"],["evidence","Evidências"],["history","Histórico"],["prazos","Prazos e avisos"]];
 document.getElementById("view").innerHTML=`<div class="pagehead"><div><div class="eyebrow">Projeto ${esc(p.projectRef||p.id)}</div><h1>${esc(p.name)}</h1><p class="sub">${esc(p.code||"Sem código")} · Tipo ${esc(p.type)} · Criado em ${fmt(p.created)}</p></div><div class="toolbar"><button class="btn" onclick="showPage('projects')">← Projetos</button><button class="btn primary" onclick="editProject()">Editar dados</button><button class="btn danger" onclick="deleteProject('${p.id}')">🗑 Excluir projeto</button></div></div>
-<div class="projectlayout"><div class="panel projectnav">${tabs.map((t,i)=>`${i===0||i===1||i===2||i===4?`<div class="group">${i===0?"Projeto":i===1?"Cronograma":i===2?"Controles complementares":"Encerramento e rastreabilidade"}</div>`:""}<button class="${currentTab===t[0]?"active":""}${t[0]==="stages"?" keytab":""}" onclick="setTab('${t[0]}')">${t[1]}</button>`).join("")}</div><div id="projectContent"></div></div>`;
+<div class="projectlayout"><div class="panel projectnav">${tabs.map((t,i)=>`${i===0||i===1||i===2||i===4||i===6?`<div class="group">${i===0?"Projeto":i===1?"Cronograma":i===2?"Controles complementares":i===6?"Acompanhamento":"Encerramento e rastreabilidade"}</div>`:""}<button class="${currentTab===t[0]?"active":""}${t[0]==="stages"?" keytab":""}" onclick="setTab('${t[0]}')">${t[1]}</button>`).join("")}</div><div id="projectContent"></div></div>`;
 renderProjectTab()}
 function setTab(t){currentTab=t;renderProject()}
+/* ===== Prazos e avisos: resumo do que está para vencer + envio por e-mail ao responsável ===== */
+let AV={scope:"project",days:7,show:"due"};
+function avContacts(){try{return JSON.parse(localStorage.getItem("hitech_contatos")||"{}")}catch(e){return{}}}
+function avSaveContact(name,email){if(!name||!email)return;try{const c=avContacts();c[name.trim().toLowerCase()]=email.trim();localStorage.setItem("hitech_contatos",JSON.stringify(c))}catch(e){}}
+function avStageInfo(p,s,i){const today=dateNow(),checks=s.checks||[],done=checks.filter(c=>c.done).length,next=checks.find(c=>!c.done);
+ let days=s.plannedEnd?dayDiff(today,s.plannedEnd):null,sit,cls,ord;
+ if(s.status==="Concluída"){sit="Concluída";cls="green";ord=5}
+ else if(s.status==="Suspensa"){sit="Suspensa";cls="";ord=6}
+ else if(days===null){sit="Sem prazo definido";cls="";ord=4}
+ else if(days<0){sit="Atrasada há "+(-days)+" dia"+(days===-1?"":"s");cls="red";ord=0}
+ else if(days===0){sit="Vence hoje";cls="orange";ord=1}
+ else if(days<=AV.days){sit="Vence em "+days+" dia"+(days===1?"":"s");cls="amber";ord=2}
+ else{sit="No prazo ("+days+" dias)";cls="blue";ord=3}
+ return{p,s,i,key:p.id+"|"+i,days,sit,cls,ord,done,total:checks.length,next:next?(next.group?next.group+" – ":"")+next.label:""}}
+function avRows(){const list=AV.scope==="all"?projects.filter(p=>!["Concluído","Reprovado","Suspenso"].includes(p.status)):[getP()].filter(Boolean);
+ let rows=[];list.forEach(p=>(p.stages||[]).forEach((s,i)=>rows.push(avStageInfo(p,s,i))));
+ if(AV.show==="due")rows=rows.filter(r=>r.ord<=2);else if(AV.show==="open")rows=rows.filter(r=>r.ord<=4);
+ return rows.sort((a,b)=>a.ord-b.ord||(a.days??9999)-(b.days??9999))}
+function prazosHTML(p){const all=(AV.scope==="all"?projects.filter(x=>!["Concluído","Reprovado","Suspenso"].includes(x.status)):[p]).flatMap(x=>(x.stages||[]).map((s,i)=>avStageInfo(x,s,i)));
+ const n=o=>all.filter(r=>r.ord===o).length,rows=avRows(),multi=AV.scope==="all";
+ window.__avRows=rows;
+ return `<div class="panel"><div class="panelhead"><h2>Prazos e avisos</h2><div class="toolbar">
+ <select onchange="AV.scope=this.value;renderProjectTab()"><option value="project" ${AV.scope==="project"?"selected":""}>Este projeto</option><option value="all" ${multi?"selected":""}>Todos os projetos em andamento</option></select>
+ <select onchange="AV.show=this.value;renderProjectTab()"><option value="due" ${AV.show==="due"?"selected":""}>Atrasadas, hoje e próximos dias</option><option value="open" ${AV.show==="open"?"selected":""}>Todas as etapas em aberto</option><option value="all" ${AV.show==="all"?"selected":""}>Todas as etapas</option></select>
+ <label class="muted" style="font-size:12px;display:flex;align-items:center;gap:6px">Próximos <input type="number" min="1" max="90" value="${AV.days}" style="width:58px" onchange="AV.days=Math.max(1,+this.value||7);renderProjectTab()"> dias</label></div></div>
+ <div class="panelbody">
+ <div class="stats" style="grid-template-columns:repeat(4,minmax(120px,1fr))">
+  <div class="stat"><div class="label">Atrasadas</div><div class="num" style="color:#c0392b">${n(0)}</div><div class="hint">prazo já passou</div></div>
+  <div class="stat"><div class="label">Vencem hoje</div><div class="num" style="color:#d35400">${n(1)}</div><div class="hint">${fmt(dateNow())}</div></div>
+  <div class="stat"><div class="label">Próximos ${AV.days} dias</div><div class="num" style="color:#b7791f">${n(2)}</div><div class="hint">a vencer</div></div>
+  <div class="stat"><div class="label">Concluídas</div><div class="num">${n(5)}</div><div class="hint">de ${all.length} etapas</div></div>
+ </div>
+ ${rows.length?`<div class="tablewrap"><table><thead><tr><th><input type="checkbox" title="Marcar todas" onchange="document.querySelectorAll('.avck').forEach(c=>c.checked=this.checked);avFill()"></th>${multi?"<th>Projeto</th>":""}<th>Etapa</th><th>Fase atual</th><th>Andamento</th><th>Responsável</th><th>Prazo</th><th>Situação</th></tr></thead><tbody>
+ ${rows.map((r,k)=>`<tr><td><input type="checkbox" class="avck" data-k="${k}" onchange="avFill()" ${r.ord<=1?"checked":""}></td>${multi?`<td>${esc(r.p.name)}</td>`:""}<td><b>${esc(r.s.number)}</b> – ${esc(r.s.name)}</td><td>${statusBadge(r.s.status)}</td><td style="white-space:normal;min-width:180px">${r.total?`${r.done}/${r.total} itens`:"—"}${r.next&&r.s.status!=="Concluída"?`<br><small class="muted">Próximo: ${esc(r.next)}</small>`:""}</td><td>${esc(r.s.responsible||"—")}</td><td>${fmt(r.s.plannedEnd)}</td><td><span class="badge ${r.cls}">${esc(r.sit)}</span></td></tr>`).join("")}
+ </tbody></table></div>`:`<div class="empty">Nenhuma etapa atrasada ou a vencer nos próximos ${AV.days} dias. 🎉</div>`}
+ </div></div>
+ ${rows.length?`<div class="panel" style="margin-top:14px"><div class="panelhead"><h2>Enviar aviso por e-mail</h2></div><div class="panelbody">
+ <div class="notice blue">Marque as etapas na tabela acima, informe o e-mail da pessoa e clique em <b>Abrir e-mail</b>. O Outlook (ou o Mail, no Mac) abre com o resumo já escrito: é só conferir e enviar. O e-mail de cada responsável fica lembrado neste computador.</div>
+ <div class="grid"><div class="field"><label>Para (e-mail do responsável)</label><input id="av_to" type="email" placeholder="nome@hitech.ind.br" oninput="this.dataset.manual=1"></div><div class="field"><label>Cópia (opcional)</label><input id="av_cc" type="email" placeholder="opcional"></div>
+ <div class="field full"><label>Mensagem (pode editar)</label><textarea id="av_body" rows="10"></textarea></div></div>
+ <div class="toolbar" style="margin-top:10px"><button class="btn primary" onclick="avSend()">✉ Abrir e-mail</button><button class="btn" onclick="avCopy()">Copiar texto</button></div>
+ </div></div>`:""}`}
+function avSelected(){return [...document.querySelectorAll(".avck:checked")].map(c=>window.__avRows[+c.dataset.k]).filter(Boolean)}
+function avText(sel){const byP={};sel.forEach(r=>(byP[r.p.id]=byP[r.p.id]||{p:r.p,rows:[]}).rows.push(r));
+ let t="Olá,\n\nSegue o resumo das etapas de desenvolvimento que precisam de atenção:\n";
+ Object.values(byP).forEach(({p,rows})=>{t+="\nProjeto: "+p.name+(p.code?" ("+p.code+")":"")+"\n";rows.forEach(r=>{t+="• Etapa "+r.s.number+" – "+r.s.name+"\n   Situação: "+r.sit+" (prazo "+fmt(r.s.plannedEnd)+")\n   Fase atual: "+(r.s.status||"Não iniciada")+(r.total?" · "+r.done+"/"+r.total+" itens concluídos":"")+"\n"+(r.next&&r.s.status!=="Concluída"?"   Próximo item: "+r.next+"\n":"")+(r.s.responsible?"   Responsável: "+r.s.responsible+"\n":"")})});
+ return t+"\nPor favor, atualize o andamento no sistema de desenvolvimento.\n\nObrigado!"}
+function avFill(){const sel=avSelected(),b=document.getElementById("av_body"),to=document.getElementById("av_to");if(!b)return;b.value=sel.length?avText(sel):"";
+ if(to&&!to.dataset.manual){const names=[...new Set(sel.map(r=>(r.s.responsible||"").trim().toLowerCase()).filter(Boolean))],c=avContacts();to.value=names.length===1&&c[names[0]]?c[names[0]]:""}}
+async function avSend(){const sel=avSelected(),to=document.getElementById("av_to").value.trim(),cc=document.getElementById("av_cc").value.trim(),body=document.getElementById("av_body").value;
+ if(!sel.length){alert("Marque pelo menos uma etapa na tabela.");return}
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)){alert("Informe um e-mail válido no campo \"Para\".");document.getElementById("av_to").focus();return}
+ const names=[...new Set(sel.map(r=>(r.s.responsible||"").trim()).filter(Boolean))];if(names.length===1)avSaveContact(names[0],to);
+ const today=sel.some(r=>r.ord===1),late=sel.some(r=>r.ord===0),pn=[...new Set(sel.map(r=>r.p.name))];
+ const subject=(late?"Etapa em atraso":today?"Etapa vence hoje":"Etapa a vencer")+" – "+(pn.length===1?pn[0]:pn.length+" projetos");
+ location.href="mailto:"+encodeURIComponent(to)+"?"+(cc?"cc="+encodeURIComponent(cc)+"&":"")+"subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);
+ try{for(const id of new Set(sel.map(r=>r.p.id))){const p=projects.find(x=>x.id===id);if(!p)continue;addEvent(p,"Aviso de prazo enviado por e-mail",sel.filter(r=>r.p.id===id).map(r=>r.s.number+" – "+r.s.name+" ("+r.sit+")").join("; ")+" · para: "+to);await save(p)}}catch(e){console.warn("Aviso não registrado no histórico:",e)}}
+async function avCopy(){const t=document.getElementById("av_body").value;try{await navigator.clipboard.writeText(t);alert("Texto copiado. Cole no e-mail, Teams ou WhatsApp.")}catch(e){document.getElementById("av_body").select();document.execCommand("copy")}}
 function renderProjectTab(){let p=getP(),el=document.getElementById("projectContent");if(!p||!el)return;
 if(currentTab==="overview")el.innerHTML=overviewHTML(p);
 if(currentTab==="identification")el.innerHTML=identHTML(p);
@@ -1016,6 +1074,7 @@ if(currentTab==="approvals")el.innerHTML=approvalsHTML(p);
 if(currentTab==="sheets")el.innerHTML=typeof projectSheetsHTML==="function"?projectSheetsHTML(p):"";
 if(currentTab==="evidence")el.innerHTML=evidenceHTML(p);
 if(currentTab==="history")el.innerHTML=historyHTML(p);
+if(currentTab==="prazos"){el.innerHTML=prazosHTML(p);avFill()}
 }
 async function savePhase(){const p=getP();if(!p)return;const title=document.getElementById("phase_title").value.trim();
 p.currentPhase=title;p.phaseUpdated=new Date().toISOString();addEvent(p,"Fase atual atualizada",title||"(fase limpa)");
